@@ -1,101 +1,119 @@
-# Coupa — Recebimento de Requisições
+# Coupa — Recebimento de Requisições em Lote
 
-Automação com Python e Playwright que lê números de requisição de uma planilha Excel e realiza o recebimento de pedidos no Coupa automaticamente.
+Script em Python + Playwright que lê uma lista de requisições numa planilha Excel e faz o recebimento de todos os pedidos de cada uma no Coupa.
+
+Uso no meu trabalho, no back-office de Manutenção.
 
 ---
 
-## O que faz
+## Por que existe
 
-1. Lê os números de requisição da coluna **F** da planilha Excel (deduplica repetidos)
-2. Abre o Coupa e navega até a página de Requisições
+O recebimento é feito requisição por requisição e, dentro de cada uma, pedido por pedido: data, checkbox, número da nota, enviar. Com várias requisições no lote, isso vira muito clique repetido. O script percorre a lista da planilha e faz esses passos sozinho.
+
+---
+
+## O que o script faz
+
+1. Lê os números de requisição da coluna configurada na planilha e **remove os repetidos**
+2. Abre o Coupa (com a sessão já salva) e vai até a lista de requisições
 3. Para cada requisição:
-   - Pesquisa o número no campo de busca
-   - Clica em "Receber contra requisição"
-   - Seleciona a maior quantidade de itens por página disponível
-   - Para cada pedido dentro da requisição:
-     - Se já foi aceito (sem checkbox "Todos"), pula automaticamente
-     - Preenche a data do dia atual
-     - Marca o checkbox "Todos"
-     - Cola o número do pedido no campo "Número da nota"
-     - Clica em "Enviar"
-4. Exibe relatório final com pedidos enviados e erros
+   - Pesquisa o número e clica em **Receber contra requisição**
+   - Escolhe a maior opção de itens por página, para ver todos os pedidos de uma vez
+   - Para cada pedido da tela:
+     - Se já foi recebido (sem checkbox), **pula**
+     - Preenche a data de recebimento com a data de hoje
+     - Marca o recebimento
+     - Preenche o campo **Número da nota** com o número do pedido
+     - Clica em **Enviar**
+4. Se uma requisição der erro, registra o motivo, volta para a lista e segue com a próxima
+5. Mostra no terminal o resumo: pedidos enviados e erros
 
 ---
 
-## Pré-requisitos
-
-- Python 3.10+
-- Microsoft Edge instalado
-- PyCharm (recomendado)
-
-### Instalação das dependências
-
-```bash
-pip install playwright openpyxl
-playwright install msedge
-```
-
----
-
-## Configuração
-
-Abra o arquivo `coupa_recebimento.py` e ajuste as variáveis no topo:
-
-```python
-EXCEL_PATH    = Path(r"C:\Users\SEU_USUARIO\...\Pasta1.xlsx")  # caminho da planilha
-COLUNA_REQ    = 6                                               # coluna F = 6
-USER_DATA_DIR = Path("./perfil_recebimento")                   # pasta do perfil Edge
-```
-
-| Coluna | Letra | Valor |
-|--------|-------|-------|
-| A | 1 | — |
-| B | 2 | — |
-| F | **6** | Números de requisição ✅ |
-| G | 7 | — |
-
----
-
-## Como usar
-
-### Primeiro uso — salvar o login
-
-```bash
-python coupa_recebimento.py --login
-```
-
-Faça o login na janela do Edge que abrir e pressione **Enter** no terminal. A sessão fica salva em `perfil_recebimento/`.
-
-### Uso normal
-
-```bash
-python coupa_recebimento.py
-```
-
----
-
-## Relatório final
+## Exemplo de saída
 
 ```
 ====================================================
 📋  RELATÓRIO FINAL — RECEBIMENTO
 ====================================================
-  Total de pedidos processados : 12
-  ✅ Enviados com sucesso       : 11
+  Total de pedidos processados : 4
+  ✅ Enviados com sucesso       : 3
   ❌ Com erro                  : 1
 
   Enviados:
-    • 4200369819
-    • 4200369820
-    ...
+    • 4200000001
+    • 4200000002
+    • 4200000003
+
+  Erros:
+    • req:300010  →  Timeout 10000ms exceeded
 ====================================================
+```
+*(números fictícios)*
+
+---
+
+## Instalação
+
+Requisitos: Python 3.10+ e Microsoft Edge.
+
+```bash
+git clone https://github.com/Neres73/Coupa_recebimento.git
+cd Coupa_recebimento
+
+python -m venv .venv
+.venv\Scripts\activate            # Linux/Mac: source .venv/bin/activate
+
+pip install -r requirements.txt
+playwright install msedge
+```
+
+## Configuração
+
+Copie o modelo e preencha com os dados do seu ambiente:
+
+```bash
+copy .env.example .env            # Linux/Mac: cp .env.example .env
+```
+
+| Variável | O que é | Padrão |
+|---|---|---|
+| `COUPA_URL` | Página inicial do seu Coupa | obrigatória |
+| `EXCEL_PATH` | Caminho da planilha com as requisições | obrigatória |
+| `COLUNA_REQ` | Número da coluna com as requisições (A=1 … F=6) | `6` |
+| `USER_DATA_DIR` | Pasta do perfil do navegador com a sessão | `./perfil_recebimento` |
+
+A planilha precisa ter cabeçalho na linha 1; os números são lidos a partir da linha 2 da aba ativa.
+
+O `.env`, a pasta do perfil e as planilhas estão no `.gitignore` e nunca vão para o repositório.
+
+## Uso
+
+```bash
+python main.py --login    # 1ª vez: abre o Edge para você fazer login; a sessão fica salva
+python main.py            # execuções seguintes
+```
+
+O script **não lê, guarda nem digita senha**. Se a sessão expirar, é só rodar `--login` de novo.
+
+---
+
+## Limitações
+
+- Os seletores são da interface do Coupa em português no ambiente onde o script foi feito; outro ambiente pode exigir ajustes
+- O campo "Número da nota" é preenchido com o número do pedido, que é a regra usada no processo onde o script nasceu
+- O resumo sai só no terminal (não gera arquivo)
+- Sem modo de simulação: rodar o script **envia o recebimento de verdade**
+
+## Estrutura
+
+```
+├── main.py            # leitura da planilha, recebimento e resumo
+├── requirements.txt
+├── .env.example       # modelo de configuração
+└── .gitignore
 ```
 
 ---
 
-## Observações
-
-- A automação usa o mesmo perfil salvo em `perfil_recebimento/` — **não apague essa pasta**
-- Se a sessão expirar, rode novamente com `--login`
-- Pedidos já aceitos (sem checkbox visível) são identificados e pulados automaticamente
-- Requisições duplicadas na planilha são processadas apenas uma vez
+Desenvolvido por [Gustavo Neres](https://github.com/Neres73), com apoio do Claude (IA) para modelar a lógica, escrever e revisar o código. Projeto compartilhado como portfólio: nenhuma URL, credencial ou dado da empresa está no repositório. Licença MIT.
